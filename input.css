@@ -1,0 +1,239 @@
+/* ============================================================
+   input.css — Tailwind CSS Source File
+   Family Dashboard v3.1
+   Compile dengan: npm run build
+   ============================================================ */
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ── Custom base styles ─────────────────────────────────── */
+@layer base {
+    :root {
+        --sidebar-width  : 280px;
+        --navbar-height  : 64px;
+        --bottom-nav-height: 64px;
+    }
+
+    html {
+        scroll-behavior: smooth;
+    }
+
+    body {
+        padding:
+            env(safe-area-inset-top)
+            env(safe-area-inset-right)
+            env(safe-area-inset-bottom)
+            env(safe-area-inset-left);
+    }
+
+    /* Scrollbar */
+    ::-webkit-scrollbar       { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.3); }
+
+    /* Prevent double-tap zoom & tap highlight on interactive elements */
+    button, a, input, select, textarea {
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .material-icons {
+        vertical-align: middle;
+        user-select: none;
+    }
+}
+
+/* ── Custom component classes ───────────────────────────── */
+@layer components {
+
+    /* Module panels — hanya satu yang aktif */
+    .module-content {
+        display: none;
+        animation: fadeInUp 0.3s ease-out;
+    }
+    .module-content.active {
+        display: block;
+    }
+
+    /* Sidebar desktop */
+    .sidebar {
+        position   : fixed;
+        left       : 0;
+        top        : 0;
+        width      : var(--sidebar-width);
+        height     : 100vh;
+        z-index    : 40;
+        transition : transform 0.3s ease;
+        overflow-y : auto;
+    }
+
+    /* Sidebar overlay (mobile) */
+    .sidebar-overlay {
+        display    : none;
+        position   : fixed;
+        inset      : 0;
+        background : rgba(0, 0, 0, 0.4);
+        z-index    : 39;
+    }
+    .sidebar-overlay.active {
+        display: block;
+    }
+
+    /* Gradient text utility */
+    .gradient-text {
+        background             : linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+        background-clip        : text;
+    }
+
+    /* Calendar grid */
+    .calendar-grid {
+        display              : grid;
+        grid-template-columns: repeat(7, 1fr);
+        gap                  : 8px;
+    }
+    .calendar-day {
+        aspect-ratio: 1;
+        min-height  : 80px;
+        position    : relative;
+    }
+
+    /* FAB */
+    .fab {
+        position   : fixed;
+        bottom     : calc(var(--bottom-nav-height) + 16px + env(safe-area-inset-bottom));
+        right      : 16px;
+        z-index    : 45;
+        box-shadow : 0 4px 12px rgba(0, 0, 0, 0.3);
+    }
+
+    /* Bottom navigation */
+    .bottom-nav {
+        position      : fixed;
+        bottom        : 0;
+        left          : 0;
+        right         : 0;
+        height        : var(--bottom-nav-height);
+        z-index       : 50;
+        padding-bottom: env(safe-area-inset-bottom);
+        box-shadow    : 0 -2px 10px rgba(0, 0, 0, 0.1);
+    }
+
+    /* Search overlay */
+    .search-modal {
+        position       : fixed;
+        top            : 0;
+        left           : 0;
+        right          : 0;
+        bottom         : 0;
+        background     : rgba(0, 0, 0, 0.5);
+        backdrop-filter: blur(4px);
+        z-index        : 9999;
+        display        : none;
+        align-items    : flex-start;
+        justify-content: center;
+        padding-top    : 10vh;
+    }
+    .search-modal.active {
+        display: flex;
+    }
+
+    /* Skeleton loader */
+    .skeleton {
+        background     : linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+        background-size: 200% 100%;
+        animation      : skeletonLoading 1.5s infinite;
+    }
+}
+
+/* ── Custom utilities ───────────────────────────────────── */
+@layer utilities {
+
+    /* Slide-in toast */
+    .animate-slide-in {
+        animation: slideInRight 0.3s ease-out forwards;
+    }
+
+    /* Shake (input validation error) */
+    .animate-shake {
+        animation: shake 0.5s ease-in-out;
+    }
+
+    /* Main content margin untuk sidebar desktop */
+    .main-content {
+        transition: margin-left 0.3s ease;
+    }
+}
+
+/* ── Keyframe animations ────────────────────────────────── */
+@keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(20px); }
+    to   { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes slideInRight {
+    from { transform: translateX(110%); opacity: 0; }
+    to   { transform: translateX(0);    opacity: 1; }
+}
+
+@keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25%      { transform: translateX(-10px); }
+    75%      { transform: translateX(10px); }
+}
+
+@keyframes skeletonLoading {
+    0%   { background-position: 200% 0; }
+    100% { background-position: -200% 0; }
+}
+
+/* ── Responsive overrides ───────────────────────────────── */
+
+/* Mobile: sembunyikan sidebar, tampilkan bottom nav */
+@media (max-width: 1024px) {
+    .sidebar {
+        transform: translateX(-100%);
+    }
+    .sidebar.mobile-open {
+        transform: translateX(0);
+    }
+    .main-content {
+        margin-left : 0;
+        padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+    }
+    .calendar-day {
+        min-height: 60px;
+    }
+}
+
+/* Desktop: sidebar selalu tampil */
+@media (min-width: 1025px) {
+    .sidebar {
+        display: block !important;
+    }
+    .main-content {
+        margin-left: var(--sidebar-width);
+    }
+    .bottom-nav {
+        display: none;
+    }
+    .fab {
+        bottom: 24px;
+    }
+}
+
+/* Print */
+@media print {
+    .sidebar,
+    .bottom-nav,
+    .fab,
+    .no-print {
+        display: none !important;
+    }
+    .main-content {
+        margin-left: 0 !important;
+    }
+}

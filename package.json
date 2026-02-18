@@ -1,0 +1,14 @@
+{
+    "name"       : "mustdhiya-financeplanner",
+    "version"    : "3.1.0",
+    "description": "Family Dashboard — Smart Financial & Home Planner",
+    "private"    : true,
+    "scripts": {
+        "dev"  : "tailwindcss -i ./input.css -o ./output.css --watch",
+        "build": "tailwindcss -i ./input.css -o ./output.css --minify"
+    },
+    "devDependencies": {
+        "daisyui"    : "^4.7.3",
+        "tailwindcss": "^3.4.17"
+    }
+}

@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="id" data-theme="light">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="description" content="Family Dashboard - Aplikasi manajemen keuangan dan kegiatan keluarga modern">
+    <meta name="theme-color" content="#667eea">
+    <title>Family Dashboard</title>
+
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.json">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+
+    <!-- Favicon -->
+    <link id="favicon" rel="icon" type="image/png" href="logo.png">
+    <link rel="apple-touch-icon" href="logo.png">
+
+    <!-- Tailwind + DaisyUI (local build) -->
+    <link href="output.css" rel="stylesheet">
+
+    <!-- Google Material Icons -->
+    <link href="https://fonts.googleapis.com/icon?family=Material+Icons" rel="stylesheet">
+
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+
+    <!-- Day.js + Plugins -->
+    <script src="https://unpkg.com/dayjs@1.11.10/dayjs.min.js"></script>
+    <script src="https://unpkg.com/dayjs@1.11.10/plugin/relativeTime.js"></script>
+    <script src="https://unpkg.com/dayjs@1.11.10/plugin/calendar.js"></script>
+    <script src="https://unpkg.com/dayjs@1.11.10/locale/id.js"></script>
+    <script>
+        if (typeof dayjs !== 'undefined') {
+            dayjs.extend(window.dayjs_plugin_relativeTime);
+            dayjs.extend(window.dayjs_plugin_calendar);
+            dayjs.locale('id');
+        }
+    </script>
+
+    <!-- FileSaver.js -->
+    <script src="https://cdn.jsdelivr.net/npm/file-saver@2.0.5/dist/FileSaver.min.js"></script>
+
+    <!-- Google Identity Services (GIS) -->
+    <script src="https://accounts.google.com/gsi/client" async defer></script>
+    <script src="https://apis.google.com/js/api.js" async defer
+            onload="window.__gapiLoaded = true; window.__tryInitGoogle && window.__tryInitGoogle();">
+    </script>
+
+    <style>
+        :root {
+            --sidebar-width: 280px;
+            --navbar-height: 64px;
+            --bottom-nav-height: 64px;
+        }
+
+        /* Scrollbar */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(0,0,0,0.2); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(0,0,0,0.3); }
+
+        html { scroll-behavior: smooth; }
+
+        .material-icons { vertical-align: middle; user-select: none; }
+
+        /* Module Content */
+        .module-content { display: none; animation: fadeInUp 0.3s ease-out; }
+        .module-content.active { display: block; }
+
+        /* Animations */
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to   { opacity: 1; transform: translateY(0); }
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25%      { transform: translateX(-10px); }
+            75%      { transform: translateX(10px); }
+        }
+        @keyframes loading {
+            0%   { background-position: 200% 0; }
+            100% { background-position: -200% 0; }
+        }
+        .animate-shake { animation: shake 0.5s ease-in-out; }
+
+        /* Sidebar */
+        .sidebar {
+            position: fixed; left: 0; top: 0;
+            width: var(--sidebar-width); height: 100vh;
+            z-index: 40; transition: transform 0.3s ease;
+            overflow-y: auto;
+        }
+        @media (max-width: 1024px) {
+            .sidebar { transform: translateX(-100%); }
+            .sidebar.mobile-open { transform: translateX(0); }
+            .main-content {
+                margin-left: 0;
+                padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom));
+            }
+        }
+        @media (min-width: 1025px) {
+            .sidebar { display: block !important; }
+            .main-content { margin-left: var(--sidebar-width); }
+        }
+
+        /* Bottom Nav */
+        .bottom-nav {
+            position: fixed; bottom: 0; left: 0; right: 0;
+            height: var(--bottom-nav-height); z-index: 50;
+            padding-bottom: env(safe-area-inset-bottom);
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.1);
+        }
+        @media (min-width: 1025px) { .bottom-nav { display: none; } }
+
+        /* FAB */
+        .fab {
+            position: fixed;
+            bottom: calc(var(--bottom-nav-height) + 16px + env(safe-area-inset-bottom));
+            right: 16px; z-index: 45;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+        }
+        @media (min-width: 1025px) { .fab { bottom: 24px; } }
+
+        /* Calendar */
+        .calendar-grid {
+            display: grid;
+            grid-template-columns: repeat(7, 1fr);
+            gap: 8px;
+        }
+        .calendar-day { aspect-ratio: 1; min-height: 80px; position: relative; }
+        @media (max-width: 640px) { .calendar-day { min-height: 60px; } }
+
+        /* Bills Calendar: 31 days fit nicely */
+        #bills-calendar {
+            grid-template-columns: repeat(7, 1fr);
+        }
+
+        /* Search Modal */
+        .search-modal {
+            position: fixed; top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(0,0,0,0.5); backdrop-filter: blur(4px);
+            z-index: 9999; display: none;
+            align-items: flex-start; justify-content: center;
+            padding-top: 10vh;
+        }
+        .search-modal.active { display: flex; }
+
+        /* Gradient Text */
+        .gradient-text {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+        }
+
+        /* Skeleton */
+        .skeleton {
+            background: linear-gradient(90deg, #f0f0f0 25%, #e0e0e0 50%, #f0f0f0 75%);
+            background-size: 200% 100%;
+            animation: loading 1.5s infinite;
+        }
+
+        /* Sidebar overlay (mobile) */
+        .sidebar-overlay {
+            display: none;
+            position: fixed; inset: 0;
+            background: rgba(0,0,0,0.4);
+            z-index: 39;
+        }
+        .sidebar-overlay.active { display: block; }
+
+        /* Print */
+        @media print {
+            .sidebar, .bottom-nav, .fab, .no-print { display: none !important; }
+            .main-content { margin-left: 0 !important; }
+        }
+
+        /* Touch */
+        button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+
+        /* Safe Area */
+        body { padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+
+        /* Toast slide-in */
+        @keyframes slideInRight {
+            from { transform: translateX(110%); opacity: 0; }
+            to   { transform: translateX(0); opacity: 1; }
+        }
+        .animate-slide-in { animation: slideInRight 0.3s ease-out forwards; }
+    </style>
+</head>
+
+<body class="bg-base-200">
+
+<!-- ==================== SIDEBAR OVERLAY (Mobile) ==================== -->
+<div id="sidebar-overlay" class="sidebar-overlay" onclick="closeMobileSidebar()"></div>
+
+<!-- ==================== DESKTOP SIDEBAR ==================== -->
+<aside id="sidebar" class="sidebar bg-base-100 shadow-2xl border-r border-base-300 hidden lg:block">
+    <div class="p-6 flex flex-col h-full">
+
+        <!-- Logo -->
+        <div class="flex items-center gap-3 mb-8">
+            <img id="sidebarLogo" src="logo.png" alt="Logo" class="h-12 w-auto object-contain">
+            <div>
+                <h1 class="text-xl font-bold gradient-text">Family Hub</h1>
+                <p class="text-xs opacity-60">Smart Dashboard</p>
+            </div>
+        </div>
+
+        <!-- Nav -->
+        <ul class="menu menu-sm gap-1 flex-1">
+            <li class="menu-title text-xs uppercase opacity-50">Main</li>
+            <li>
+                <a onclick="switchModule('overview')" id="nav-overview" class="active">
+                    <span class="material-icons text-lg">dashboard</span>
+                    Overview
+                    <span id="badge-overview" class="badge badge-sm ml-auto"></span>
+                </a>
+            </li>
+
+            <li class="menu-title text-xs uppercase opacity-50 mt-3">Modules</li>
+            <li>
+                <a onclick="switchModule('financial')" id="nav-financial">
+                    <span class="material-icons text-lg">account_balance_wallet</span>
+                    Financial
+                    <span id="badge-financial" class="badge badge-sm badge-success ml-auto"></span>
+                </a>
+            </li>
+            <li>
+                <a onclick="switchModule('meal')" id="nav-meal">
+                    <span class="material-icons text-lg">restaurant_menu</span>
+                    Meal Plan
+                    <span id="badge-meal" class="badge badge-sm badge-warning ml-auto"></span>
+                </a>
+            </li>
+            <li>
+                <a onclick="switchModule('allowance')" id="nav-allowance">
+                    <span class="material-icons text-lg">child_care</span>
+                    Allowance
+                    <span id="badge-allowance" class="badge badge-sm badge-info ml-auto"></span>
+                </a>
+            </li>
+            <li>
+                <a onclick="switchModule('bills')" id="nav-bills">
+                    <span class="material-icons text-lg">receipt_long</span>
+                    Bills
+                    <span id="badge-bills" class="badge badge-sm badge-error ml-auto"></span>
+                </a>
+            </li>
+
+            <li class="menu-title text-xs uppercase opacity-50 mt-3">Data & Backup</li>
+            <li>
+                <a onclick="openModal('modalGoogleDrive')">
+                    <span class="material-icons text-lg text-primary">cloud</span>
+                    Cloud Backup
+                    <span id="backup-status-badge" class="badge badge-sm badge-ghost ml-auto">Not synced</span>
+                </a>
+            </li>
+            <li>
+                <a onclick="exportAllData()">
+                    <span class="material-icons text-lg">download</span>
+                    Export JSON
+                </a>
+            </li>
+
+            <li class="menu-title text-xs uppercase opacity-50 mt-3">Settings</li>
+            <li>
+                <a onclick="openSearchModal()">
+                    <span class="material-icons text-lg">search</span>
+                    Search
+                    <kbd class="kbd kbd-xs ml-auto">⌘K</kbd>
+                </a>
+            </li>
+            <li>
+                <a onclick="toggleDarkMode()">
+                    <span class="material-icons text-lg" id="theme-icon">dark_mode</span>
+                    Theme
+                </a>
+            </li>
+            <li>
+                <a onclick="clearAllData()" class="text-error">
+                    <span class="material-icons text-lg">delete_forever</span>
+                    Reset Data
+                </a>
+            </li>
+        </ul>
+
+        <!-- Sidebar Footer -->
+        <div class="mt-auto pt-4 border-t border-base-300">
+            <div class="text-xs opacity-60 mb-2" id="sidebar-last-saved">Auto-save active</div>
+            <div class="flex gap-2 mb-3">
+                <button onclick="undo()" class="btn btn-xs btn-ghost flex-1" title="Undo (Ctrl+Z)">
+                    <span class="material-icons text-xs">undo</span>
+                </button>
+                <button onclick="redo()" class="btn btn-xs btn-ghost flex-1" title="Redo (Ctrl+Shift+Z)">
+                    <span class="material-icons text-xs">redo</span>
+                </button>
+                <button onclick="saveDataToStorage()" class="btn btn-xs btn-primary flex-1" title="Save (Ctrl+S)">
+                    <span class="material-icons text-xs">save</span>
+                </button>
+            </div>
+
+            <!-- Privacy Badge -->
+            <div class="p-2 bg-success/10 rounded-lg border border-success/30">
+                <div class="flex items-center gap-2">
+                    <span class="material-icons text-success text-sm">verified_user</span>
+                    <div>
+                        <p class="text-xs font-bold text-success">100% Private</p>
+                        <p class="text-xs opacity-60">Data tersimpan lokal</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</aside>
+
+<!-- ==================== MAIN CONTENT ==================== -->
+<main id="mainContent" class="main-content min-h-screen transition-all duration-300">
+
+    <!-- Top Bar (Mobile) -->
+    <div class="navbar bg-base-100 shadow-md lg:hidden sticky top-0 z-30">
+        <div class="navbar-start">
+            <button onclick="toggleMobileSidebar()" class="btn btn-ghost btn-circle">
+                <span class="material-icons">menu</span>
+            </button>
+        </div>
+        <div class="navbar-center">
+            <img id="mobileLogo" src="logo.png" alt="Logo" class="h-8 object-contain">
+        </div>
+        <div class="navbar-end gap-1">
+            <button onclick="openSearchModal()" class="btn btn-ghost btn-circle">
+                <span class="material-icons">search</span>
+            </button>
+            <button onclick="toggleDarkMode()" class="btn btn-ghost btn-circle">
+                <span class="material-icons" id="mobile-theme-icon">dark_mode</span>
+            </button>
+            <button onclick="openModal('modalGoogleDrive')" class="btn btn-ghost btn-circle">
+                <span class="material-icons text-primary">cloud</span>
+            </button>
+        </div>
+    </div>
+
+    <!-- Content Container -->
+    <div class="container mx-auto px-4 py-6 max-w-7xl">
+
+        <!-- ==================== OVERVIEW MODULE ==================== -->
+        <div id="module-overview" class="module-content active space-y-6">
+
+            <!-- Hero -->
+            <div class="card bg-gradient-to-br from-primary/10 to-secondary/10 shadow-xl">
+                <div class="card-body">
+                    <div class="flex items-center justify-between flex-wrap gap-4">
+                        <div>
+                            <h2 class="text-sm opacity-70 mb-1">Dana Tersedia Bulan Ini</h2>
+                            <p class="text-4xl font-bold gradient-text" id="ov-hero-available">Rp 0</p>
+                            <p class="text-sm mt-2 opacity-60" id="ov-hero-subtitle">Memuat data...</p>
+                        </div>
+                        <div class="avatar placeholder">
+                            <div class="bg-primary/20 text-primary rounded-full w-16">
+                                <span class="material-icons text-3xl">account_balance</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Quick Stats -->
+            <div class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="stats shadow cursor-pointer hover:shadow-lg transition-all active:scale-95"
+                     onclick="switchModule('financial')">
+                    <div class="stat p-4">
+                        <div class="stat-figure text-success">
+                            <span class="material-icons text-2xl">trending_up</span>
+                        </div>
+                        <div class="stat-title text-xs">Income</div>
+                        <div class="stat-value text-success text-lg" id="ov-income">Rp 0</div>
+                    </div>
+                </div>
+                <div class="stats shadow cursor-pointer hover:shadow-lg transition-all active:scale-95"
+                     onclick="switchModule('meal')">
+                    <div class="stat p-4">
+                        <div class="stat-figure text-warning">
+                            <span class="material-icons text-2xl">restaurant</span>
+                        </div>
+                        <div class="stat-title text-xs">Meals</div>
+                        <div class="stat-value text-warning text-lg" id="ov-meals">0</div>
+                    </div>
+                </div>
+                <div class="stats shadow cursor-pointer hover:shadow-lg transition-all active:scale-95"
+                     onclick="switchModule('allowance')">
+                    <div class="stat p-4">
+                        <div class="stat-figure text-info">
+                            <span class="material-icons text-2xl">savings</span>
+                        </div>
+                        <div class="stat-title text-xs">Savings</div>
+                        <div class="stat-value text-info text-lg" id="ov-savings">Rp 0</div>
+                    </div>
+                </div>
+                <div class="stats shadow cursor-pointer hover:shadow-lg transition-all active:scale-95"
+                     onclick="switchModule('bills')">
+                    <div class="stat p-4">
+                        <div class="stat-figure text-error">
+                            <span class="material-icons text-2xl">receipt</span>
+                        </div>
+                        <div class="stat-title text-xs">Bills Due</div>
+                        <div class="stat-value text-error text-lg" id="ov-bills-due">0</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Smart Insights -->
+            <div class="card bg-base-100 shadow-xl">
+                <div class="card-body">
+                    <h3 class="card-title text-lg gap-2">
+                        <span class="material-icons text-primary">insights</span>
+                        Smart Insights
+                    </h3>
+                    <div id="insights-list" class="space-y-3 mt-2"></div>
+                </div>
+            </div>
+
+            <!-- Recent Activity -->
+            <div class="card bg-base-100 shadow-xl">
+                <div class="card-body">
+                    <h3 class="card-title text-lg gap-2">
+                        <span class="material-icons text-primary">timeline</span>
+                        Recent Activity
+                    </h3>
+                    <div id="activity-timeline" class="mt-2"></div>
+                </div>
+            </div>
+
+            <!-- Financial Overview Chart -->
+            <div class="card bg-base-100 shadow-xl">
+                <div class="card-body">
+                    <h3 class="card-title text-lg">Financial Overview</h3>
+                    <div class="mt-2">
+                        <canvas id="overviewChart" class="max-h-64"></canvas>
+                    </div>
+                </div>
+            </div>
+
+        </div><!-- /module-overview -->
+
+        <!-- ==================== FINANCIAL MODULE ==================== -->
+        <div id="module-financial" class="module-content space-y-6">
+
+            <!-- Tabs -->
+            <div role="tablist" class="tabs tabs-boxed bg-base-100 shadow">
+                <a role="tab" class="tab tab-active" onclick="switchFinancialTab('overview')" id="fin-tab-overview">Overview</a>
+                <a role="tab" class="tab" onclick="switchFinancialTab('income')" id="fin-tab-income">Income</a>
+                <a role="tab" class="tab" onclick="switchFinancialTab('expense')" id="fin-tab-expense">Expenses</a>
+                <a role="tab" class="tab" onclick="switchFinancialTab('target')" id="fin-tab-target">Target</a>
+            </div>
+
+            <!-- Overview Tab -->
+            <div id="fin-content-overview" class="fin-tab-content space-y-6">
+                <div class="stats stats-vertical lg:stats-horizontal shadow-xl w-full">
+                    <div class="stat">
+                        <div class="stat-title">Total Income</div>
+                        <div class="stat-value text-success text-2xl" id="fin-total-income">Rp 0</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-title">Total Expense</div>
+                        <div class="stat-value text-error text-2xl" id="fin-total-expense">Rp 0</div>
+                    </div>
+                    <div class="stat">
+                        <div class="stat-title">Available</div>
+                        <div class="stat-value text-info text-2xl" id="fin-available">Rp 0</div>
+                    </div>
+                </div>
+                <div class="card bg-base-100 shadow-xl">
+                    <div class="card-body">
+                        <h3 class="card-title">Distribusi Keuangan</h3>
+                        <canvas id="financialChart" class="max-h-64"></canvas>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Income Tab -->
+            <div id="fin-content-income" class="fin-tab-content hidden">
+                <div class="card bg-base-100 shadow-xl">
+                    <div class="card-body">
+                        <div class="flex items-center justify-between flex-wrap gap-3 mb-4">
+                            <h3 class="card-title">Daftar Pemasukan</h3>
+                            <button onclick="openModal('modalAddIncome')" class="btn btn-success btn-sm gap-2">
+                                <span class="material-icons text-sm">add</span>
+                                Add Income
+                            </button>
+                        </div>
+                        <div id="income-list" class="space-y-2"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Expense Tab -->
+            <div id="fin-content-expense" class="fin-tab-content hidden">
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <div class="card bg-base-100 shadow-xl">
+                        <div class="card-body">
+                            <div class="flex items-center justify-between flex-wrap gap-3 mb-4">
+                                <h3 class="card-title text-error">Primary Expenses</h3>
+                                <button onclick="openModal('modalAddPrimary')" class="btn btn-error btn-sm gap-2">
+                                    <span class="material-icons text-sm">add</span>
+                                    Add Primary
+                                </button>
+                            </div>
+                            <div id="primary-list" class="space-y-2"></div>
+                        </div>
+                    </div>
+                    <div class="card bg-base-100 shadow-xl">
+                        <div class="card-body">
+                            <div class="flex items-center justify-between flex-wrap gap-3 mb-4">
+                                <h3 class="card-title text-warning">Secondary Expenses</h3>
+                                <button onclick="openModal('modalAddSecondary')" class="btn btn-warning btn-sm gap-2">
+                                    <span class="material-icons text-sm">add</span>
+                                    Add Secondary
+                                </button>
+                            </div>
+                            <div id="secondary-list" class="space-y-2"></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Target Tab -->
+            <div id="fin-content-target" class="fin-tab-content hidden">
+                <div class="card bg-base-100 shadow-xl">
+                    <div class="card-body">
+                        <h3 class="card-title">Financial Target Planning</h3>
+                        <p class="text-sm opacity-60 mb-4">Hitung berapa yang perlu ditabung per bulan untuk mencapai target.</p>
+                        <button onclick="openModal('modalTargetPlanning')" class="btn btn-primary gap-2 w-full lg:w-auto">
+                            <span class="material-icons">flag</span>
+                            Buat Target Baru
+                        </button>
+                        <div id="target-result" class="mt-4"></div>
+                    </div>
+                </div>
+            </div>
+
+        </div><!-- /module-financial -->
+
+        <!-- ==================== MEAL MODULE ==================== -->
+        <div id="module-meal" class="module-content space-y-6">
+
+            <!-- Stats -->
+            <div class="stats stats-vertical lg:stats-horizontal shadow-xl w-full">
+                <div class="stat">
+                    <div class="stat-title">Total Meals</div>
+                    <div class="stat-value text-warning" id="meal-count">0</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-title">Weekly Budget</div>
+                    <div class="stat-value text-info text-2xl" id="meal-budget">Rp 0</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-title">Shopping Items</div>
+                    <div class="stat-value text-success" id="meal-shopping-count">0</div>
+                </div>
+            </div>
+
+            <!-- Meal Calendar -->
+            <div class="card bg-base-100 shadow-xl">
+                <div class="card-body">
+                    <div class="flex items-center justify-between flex-wrap gap-3 mb-4">
+                        <h3 class="card-title gap-2">
+                            <span class="material-icons text-warning">calendar_month</span>
+                            Weekly Meal Calendar
+                        </h3>
+                        <button onclick="openModal('modalAddMeal')" class="btn btn-warning btn-sm gap-2">
+                            <span class="material-icons text-sm">add</span>
+                            Add Meal
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <div id="meal-calendar" class="calendar-grid min-w-[560px]"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Shopping List -->
+            <div class="card bg-base-100 shadow-xl">
+                <div class="card-body">
+                    <h3 class="card-title gap-2">
+                        <span class="material-icons text-success">shopping_cart</span>
+                        Shopping List
+                    </h3>
+                    <div class="join w-full mt-4">
+                        <input type="text" id="shopping-item-input"
+                               placeholder="Tambah item belanja..."
+                               class="input input-bordered join-item flex-1"
+                               onkeypress="if(event.key==='Enter') addShoppingItem()"/>
+                        <button onclick="addShoppingItem()" class="btn btn-success join-item">
+                            <span class="material-icons">add</span>
+                        </button>
+                    </div>
+                    <div id="shopping-list" class="mt-4 space-y-2"></div>
+                </div>
+            </div>
+
+        </div><!-- /module-meal -->
+
+        <!-- ==================== ALLOWANCE MODULE ==================== -->
+        <div id="module-allowance" class="module-content space-y-6">
+
+            <!-- Header -->
+            <div class="flex justify-between items-center">
+                <h2 class="text-2xl font-bold">Children Allowance</h2>
+                <button onclick="openModal('modalAddChild')" class="btn btn-info gap-2">
+                    <span class="material-icons">person_add</span>
+                    <span class="hidden sm:inline">Add Child</span>
+                </button>
+            </div>
+
+            <!-- Children List -->
+            <div id="children-list" class="space-y-6"></div>
+
+            <!-- Savings Chart -->
+            <div class="card bg-base-100 shadow-xl">
+                <div class="card-body">
+                    <h3 class="card-title gap-2">
+                        <span class="material-icons text-info">bar_chart</span>
+                        Savings Progress
+                    </h3>
+                    <canvas id="allowanceChart" class="max-h-64 mt-2"></canvas>
+                </div>
+            </div>
+
+        </div><!-- /module-allowance -->
+
+        <!-- ==================== BILLS MODULE ==================== -->
+        <div id="module-bills" class="module-content space-y-6">
+
+            <!-- Stats -->
+            <div class="stats stats-vertical lg:stats-horizontal shadow-xl w-full">
+                <div class="stat">
+                    <div class="stat-title">Total Bills</div>
+                    <div class="stat-value text-error text-2xl" id="bills-total">Rp 0</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-title">Due This Week</div>
+                    <div class="stat-value text-warning" id="bills-due-count">0</div>
+                </div>
+                <div class="stat">
+                    <div class="stat-title">Paid</div>
+                    <div class="stat-value text-success" id="bills-paid-count">0</div>
+                </div>
+            </div>
+
+            <!-- Add Bill -->
+            <button onclick="openModal('modalAddBill')" class="btn btn-error gap-2 w-full lg:w-auto">
+                <span class="material-icons">add</span>
+                Add Bill
+            </button>
+
+            <!-- Bills Calendar -->
+            <div class="card bg-base-100 shadow-xl">
+                <div class="card-body">
+                    <h3 class="card-title gap-2">
+                        <span class="material-icons text-error">event</span>
+                        Bills Calendar
+                    </h3>
+                    <div class="overflow-x-auto mt-2">
+                        <div id="bills-calendar" class="calendar-grid min-w-[560px]"></div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Bills List -->
+            <div class="card bg-base-100 shadow-xl">
+                <div class="card-body">
+                    <h3 class="card-title gap-2">
+                        <span class="material-icons text-error">receipt_long</span>
+                        All Bills
+                    </h3>
+                    <div id="bills-list" class="space-y-3 mt-2"></div>
+                </div>
+            </div>
+
+        </div><!-- /module-bills -->
+
+    </div><!-- /container -->
+</main>
+
+<!-- ==================== BOTTOM NAVIGATION (Mobile) ==================== -->
+<nav class="bottom-nav bg-base-100 lg:hidden no-print">
+    <div class="flex items-center justify-around h-full">
+        <button onclick="switchModule('overview')" id="bottom-nav-overview"
+                class="flex flex-col items-center justify-center flex-1 h-full gap-1 text-primary">
+            <span class="material-icons text-xl">dashboard</span>
+            <span class="text-xs font-medium">Home</span>
+        </button>
+        <button onclick="switchModule('financial')" id="bottom-nav-financial"
+                class="flex flex-col items-center justify-center flex-1 h-full gap-1 opacity-60">
+            <span class="material-icons text-xl">account_balance_wallet</span>
+            <span class="text-xs">Money</span>
+        </button>
+        <button onclick="switchModule('meal')" id="bottom-nav-meal"
+                class="flex flex-col items-center justify-center flex-1 h-full gap-1 opacity-60">
+            <span class="material-icons text-xl">restaurant</span>
+            <span class="text-xs">Meals</span>
+        </button>
+        <button onclick="switchModule('allowance')" id="bottom-nav-allowance"
+                class="flex flex-col items-center justify-center flex-1 h-full gap-1 opacity-60">
+            <span class="material-icons text-xl">child_care</span>
+            <span class="text-xs">Kids</span>
+        </button>
+        <button onclick="switchModule('bills')" id="bottom-nav-bills"
+                class="flex flex-col items-center justify-center flex-1 h-full gap-1 opacity-60">
+            <span class="material-icons text-xl">receipt</span>
+            <span class="text-xs">Bills</span>
+        </button>
+    </div>
+</nav>
+
+<!-- ==================== FAB ==================== -->
+<div class="fab no-print">
+    <div id="fab-menu" class="hidden absolute bottom-16 right-0 bg-base-100 rounded-box shadow-2xl p-2 min-w-[200px] border border-base-300">
+        <ul class="menu menu-sm">
+            <li><a onclick="openModal('modalAddIncome'); toggleFAB()">
+                <span class="material-icons text-success">add_circle</span> Add Income
+            </a></li>
+            <li><a onclick="openModal('modalAddPrimary'); toggleFAB()">
+                <span class="material-icons text-error">remove_circle</span> Add Expense
+            </a></li>
+            <li><a onclick="openModal('modalAddMeal'); toggleFAB()">
+                <span class="material-icons text-warning">restaurant</span> Add Meal
+            </a></li>
+            <li><a onclick="openModal('modalAddBill'); toggleFAB()">
+                <span class="material-icons text-error">receipt</span> Add Bill
+            </a></li>
+            <li><a onclick="openModal('modalAddChild'); toggleFAB()">
+                <span class="material-icons text-info">person_add</span> Add Child
+            </a></li>
+        </ul>
+    </div>
+    <button class="btn btn-circle btn-lg btn-primary shadow-xl" onclick="toggleFAB()">
+        <span class="material-icons text-2xl" id="fab-icon">add</span>
+    </button>
+</div>
+
+<!-- ==================== TOAST CONTAINER ==================== -->
+<div id="toast-container"
+     class="fixed top-4 right-4 z-[9998] flex flex-col gap-2 max-w-sm w-full pointer-events-none no-print">
+</div>
+
+<!-- ================================================================
+     MODALS
+================================================================ -->
+
+<!-- Modal: Add Income -->
+<dialog id="modalAddIncome" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box">
+        <h3 class="font-bold text-lg mb-4 flex items-center gap-2">
+            <span class="material-icons text-success">add_circle</span>
+            Add Income
+        </h3>
+        <div class="space-y-4">
+            <div class="form-control">
+                <label class="label"><span class="label-text">Sumber Pemasukan</span></label>
+                <input type="text" id="input-income-name" placeholder="e.g., Gaji, Freelance"
+                       class="input input-bordered w-full"/>
+            </div>
+            <div class="form-control">
+                <label class="label"><span class="label-text">Jumlah (Rp)</span></label>
+                <input type="text" id="input-income-amount" placeholder="5.000.000"
+                       class="input input-bordered w-full"/>
+            </div>
+        </div>
+        <div class="modal-action">
+            <button onclick="closeModal('modalAddIncome')" class="btn btn-ghost">Batal</button>
+            <button onclick="addIncome()" class="btn btn-success">Tambah</button>
+        </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<!-- Modal: Add Primary Expense -->
+<dialog id="modalAddPrimary" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box">
+        <h3 class="font-bold text-lg mb-4 flex items-center gap-2">
+            <span class="material-icons text-error">remove_circle</span>
+            Add Primary Expense
+        </h3>
+        <div class="space-y-4">
+            <div class="form-control">
+                <label class="label"><span class="label-text">Nama Pengeluaran</span></label>
+                <input type="text" id="input-primary-name" placeholder="e.g., Kontrakan, Listrik"
+                       class="input input-bordered w-full"/>
+            </div>
+            <div class="form-control">
+                <label class="label"><span class="label-text">Jumlah (Rp)</span></label>
+                <input type="text" id="input-primary-amount" placeholder="2.000.000"
+                       class="input input-bordered w-full"/>
+            </div>
+        </div>
+        <div class="modal-action">
+            <button onclick="closeModal('modalAddPrimary')" class="btn btn-ghost">Batal</button>
+            <button onclick="addPrimary()" class="btn btn-error">Tambah</button>
+        </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<!-- Modal: Add Secondary Expense -->
+<dialog id="modalAddSecondary" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box">
+        <h3 class="font-bold text-lg mb-4 flex items-center gap-2">
+            <span class="material-icons text-warning">shopping_bag</span>
+            Add Secondary Expense
+        </h3>
+        <div class="space-y-4">
+            <div class="form-control">
+                <label class="label"><span class="label-text">Nama Pengeluaran</span></label>
+                <input type="text" id="input-secondary-name" placeholder="e.g., Hiburan, Makan luar"
+                       class="input input-bordered w-full"/>
+            </div>
+            <div class="form-control">
+                <label class="label"><span class="label-text">Jumlah (Rp)</span></label>
+                <input type="text" id="input-secondary-amount" placeholder="500.000"
+                       class="input input-bordered w-full"/>
+            </div>
+        </div>
+        <div class="modal-action">
+            <button onclick="closeModal('modalAddSecondary')" class="btn btn-ghost">Batal</button>
+            <button onclick="addSecondary()" class="btn btn-warning">Tambah</button>
+        </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<!-- Modal: Target Planning -->
+<dialog id="modalTargetPlanning" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box w-11/12 max-w-2xl">
+        <h3 class="font-bold text-lg mb-4 flex items-center gap-2">
+            <span class="material-icons text-primary">flag</span>
+            Financial Target Planning
+        </h3>
+        <div class="space-y-4">
+            <div class="form-control">
+                <label class="label"><span class="label-text">Target Amount (Rp)</span></label>
+                <input type="text" id="input-target-amount" placeholder="100.000.000"
+                       class="input input-bordered w-full"/>
+            </div>
+            <div class="form-control">
+                <label class="label">
+                    <span class="label-text">Durasi</span>
+                    <span class="label-text-alt" id="duration-display">12 bulan</span>
+                </label>
+                <input type="range" id="input-target-duration" min="1" max="60" value="12"
+                       class="range range-primary" step="1"
+                       oninput="document.getElementById('duration-display').textContent = this.value + ' bulan'"/>
+                <div class="flex justify-between text-xs opacity-50 px-1 mt-1">
+                    <span>1 bln</span><span>12 bln</span><span>24 bln</span><span>36 bln</span><span>60 bln</span>
+                </div>
+            </div>
+        </div>
+        <div class="modal-action">
+            <button onclick="closeModal('modalTargetPlanning')" class="btn btn-ghost">Batal</button>
+            <button onclick="calculateTarget()" class="btn btn-primary">Hitung</button>
+        </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<!-- Modal: Add Meal -->
+<dialog id="modalAddMeal" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box">
+        <h3 class="font-bold text-lg mb-4 flex items-center gap-2">
+            <span class="material-icons text-warning">restaurant</span>
+            Add Meal
+        </h3>
+        <div class="space-y-4">
+            <div class="grid grid-cols-2 gap-4">
+                <div class="form-control">
+                    <label class="label"><span class="label-text">Hari</span></label>
+                    <select id="input-meal-day" class="select select-bordered">
+                        <option>Senin</option>
+                        <option>Selasa</option>
+                        <option>Rabu</option>
+                        <option>Kamis</option>
+                        <option>Jumat</option>
+                        <option>Sabtu</option>
+                        <option>Minggu</option>
+                    </select>
+                </div>
+                <div class="form-control">
+                    <label class="label"><span class="label-text">Waktu</span></label>
+                    <select id="input-meal-time" class="select select-bordered">
+                        <option>Sarapan</option>
+                        <option>Makan Siang</option>
+                        <option>Makan Malam</option>
+                        <option>Snack</option>
+                    </select>
+                </div>
+            </div>
+            <div class="form-control">
+                <label class="label"><span class="label-text">Nama Menu</span></label>
+                <input type="text" id="input-meal-name" placeholder="e.g., Nasi Goreng"
+                       class="input input-bordered w-full"/>
+            </div>
+            <div class="form-control">
+                <label class="label"><span class="label-text">Budget (Rp)</span></label>
+                <input type="text" id="input-meal-budget" placeholder="50.000"
+                       class="input input-bordered w-full"/>
+            </div>
+            <div class="form-control">
+                <label class="label">
+                    <span class="label-text">Bahan-bahan</span>
+                    <span class="label-text-alt opacity-60">pisahkan dengan koma</span>
+                </label>
+                <input type="text" id="input-meal-ingredients"
+                       placeholder="e.g., nasi, telur, bawang, kecap"
+                       class="input input-bordered w-full"/>
+            </div>
+        </div>
+        <div class="modal-action">
+            <button onclick="closeModal('modalAddMeal')" class="btn btn-ghost">Batal</button>
+            <button onclick="addMeal()" class="btn btn-warning">Tambah</button>
+        </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<!-- Modal: Add Child -->
+<dialog id="modalAddChild" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box">
+        <h3 class="font-bold text-lg mb-4 flex items-center gap-2">
+            <span class="material-icons text-info">person_add</span>
+            Add Child
+        </h3>
+        <div class="space-y-4">
+            <div class="form-control">
+                <label class="label"><span class="label-text">Nama Anak</span></label>
+                <input type="text" id="input-child-name" placeholder="e.g., Zahra"
+                       class="input input-bordered w-full"/>
+            </div>
+            <div class="form-control">
+                <label class="label"><span class="label-text">Uang Saku per Bulan (Rp)</span></label>
+                <input type="text" id="input-child-allowance" placeholder="500.000"
+                       class="input input-bordered w-full"/>
+            </div>
+            <div class="form-control">
+                <label class="label"><span class="label-text">Target Tabungan (Rp)</span></label>
+                <input type="text" id="input-child-target" placeholder="2.000.000"
+                       class="input input-bordered w-full"/>
+            </div>
+        </div>
+        <div class="modal-action">
+            <button onclick="closeModal('modalAddChild')" class="btn btn-ghost">Batal</button>
+            <button onclick="addChild()" class="btn btn-info">Tambah</button>
+        </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<!-- Modal: Add Bill -->
+<dialog id="modalAddBill" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box">
+        <h3 class="font-bold text-lg mb-4 flex items-center gap-2">
+            <span class="material-icons text-error">receipt_long</span>
+            Add Bill
+        </h3>
+        <div class="space-y-4">
+            <div class="form-control">
+                <label class="label"><span class="label-text">Kategori</span></label>
+                <select id="input-bill-category" class="select select-bordered">
+                    <option>Listrik</option>
+                    <option>Air</option>
+                    <option>Internet</option>
+                    <option>Gas</option>
+                    <option>Telepon</option>
+                    <option>Asuransi</option>
+                    <option>Cicilan</option>
+                    <option>Lainnya</option>
+                </select>
+            </div>
+            <div class="form-control">
+                <label class="label"><span class="label-text">Nama Tagihan</span></label>
+                <input type="text" id="input-bill-name" placeholder="e.g., Listrik PLN"
+                       class="input input-bordered w-full"/>
+            </div>
+            <div class="form-control">
+                <label class="label"><span class="label-text">Jumlah (Rp)</span></label>
+                <input type="text" id="input-bill-amount" placeholder="350.000"
+                       class="input input-bordered w-full"/>
+            </div>
+            <div class="form-control">
+                <label class="label">
+                    <span class="label-text">Tanggal Jatuh Tempo</span>
+                    <span class="label-text-alt opacity-60">Tgl 1–31</span>
+                </label>
+                <input type="number" id="input-bill-due" placeholder="15" min="1" max="31"
+                       class="input input-bordered w-full"/>
+            </div>
+        </div>
+        <div class="modal-action">
+            <button onclick="closeModal('modalAddBill')" class="btn btn-ghost">Batal</button>
+            <button onclick="addBill()" class="btn btn-error">Tambah</button>
+        </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<!-- Modal: Google Drive Backup -->
+<dialog id="modalGoogleDrive" class="modal modal-bottom sm:modal-middle">
+    <div class="modal-box w-11/12 max-w-md">
+        <h3 class="font-bold text-lg mb-4 flex items-center gap-2">
+            <span class="material-icons text-primary">cloud</span>
+            Google Drive Backup
+        </h3>
+
+        <!-- Info Banner -->
+        <div class="alert alert-info mb-4">
+            <span class="material-icons">info</span>
+            <div>
+                <p class="font-bold text-sm">Backup Otomatis ke Google Drive Anda</p>
+                <p class="text-xs">Data disimpan di Drive Anda sendiri, kami tidak punya akses!</p>
+            </div>
+        </div>
+
+        <!-- NOT SIGNED IN -->
+        <div id="google-login-section">
+            <!-- Privacy Notice -->
+            <div class="bg-success/10 border border-success/30 rounded-lg p-3 mb-4">
+                <p class="text-xs font-bold text-success mb-2">
+                    <span class="material-icons text-sm align-middle">verified_user</span>
+                    100% Privacy Guaranteed
+                </p>
+                <ul class="text-xs space-y-1 opacity-80">
+                    <li>• Data tersimpan di Google Drive Anda</li>
+                    <li>• Kami hanya akses file yang dibuat app ini</li>
+                    <li>• Tidak ada server kami yang menyimpan data</li>
+                    <li>• Revoke akses kapan saja di Google Account</li>
+                </ul>
+            </div>
+
+            <button onclick="GoogleDriveBackup.signIn()"
+                    class="btn btn-primary w-full gap-2">
+                <span class="material-icons">login</span>
+                Login dengan Google
+            </button>
+        </div>
+
+        <!-- SIGNED IN -->
+        <div id="google-loggedin-section" class="hidden">
+            <!-- User Info -->
+            <div class="flex items-center gap-3 p-3 bg-base-200 rounded-lg mb-4">
+                <div class="avatar">
+                    <div class="w-12 rounded-full ring ring-primary ring-offset-2">
+                        <img id="google-user-avatar" src="" alt="Profile" onerror="this.src='logo.png'"/>
+                    </div>
+                </div>
+                <div class="flex-1">
+                    <p class="font-bold text-sm" id="google-user-name">User</p>
+                    <p class="text-xs opacity-60" id="google-user-email">email@gmail.com</p>
+                </div>
+                <button onclick="GoogleDriveBackup.signOut()" class="btn btn-ghost btn-xs">
+                    <span class="material-icons text-sm">logout</span>
+                </button>
+            </div>
+
+            <!-- Last Backup Info -->
+            <div class="flex items-center justify-between text-sm mb-4 p-2 bg-base-200 rounded-lg">
+                <span class="opacity-60">Last backup:</span>
+                <span class="font-bold" id="last-backup-time">Never</span>
+            </div>
+
+            <!-- Action Buttons -->
+            <div class="space-y-2">
+                <button onclick="GoogleDriveBackup.backup(); closeModal('modalGoogleDrive')"
+                        class="btn btn-primary w-full gap-2">
+                    <span class="material-icons">cloud_upload</span>
+                    Backup Sekarang
+                </button>
+                <button onclick="GoogleDriveBackup.restore()"
+                        class="btn btn-outline btn-warning w-full gap-2">
+                    <span class="material-icons">cloud_download</span>
+                    Restore dari Drive
+                </button>
+            </div>
+
+            <!-- Auto Backup Toggle -->
+            <div class="form-control mt-4 p-3 bg-base-200 rounded-lg">
+                <label class="label cursor-pointer">
+                    <div>
+                        <p class="label-text font-semibold">Auto Backup Harian</p>
+                        <p class="text-xs opacity-60">Backup otomatis setiap 24 jam</p>
+                    </div>
+                    <input type="checkbox" class="toggle toggle-primary"
+                           onchange="toggleAutoBackup(this.checked)"
+                           id="auto-backup-toggle"/>
+                </label>
+            </div>
+        </div>
+
+        <div class="modal-action">
+            <button onclick="closeModal('modalGoogleDrive')" class="btn btn-ghost">Tutup</button>
+        </div>
+    </div>
+    <form method="dialog" class="modal-backdrop"><button>close</button></form>
+</dialog>
+
+<!-- ==================== SEARCH MODAL ==================== -->
+<div id="searchModal" class="search-modal no-print" onclick="if(event.target===this) closeSearchModal()">
+    <div class="bg-base-100 rounded-2xl shadow-2xl w-full max-w-lg mx-4">
+        <div class="p-4">
+            <div class="join w-full">
+                <input type="text" id="search-input"
+                       placeholder="Cari transaksi, menu, tagihan..."
+                       class="input input-bordered join-item flex-1 text-base"
+                       oninput="performSearch(event)"
+                       onkeydown="if(event.key==='Escape') closeSearchModal()"/>
+                <button onclick="closeSearchModal()" class="btn btn-ghost join-item">
+                    <span class="material-icons">close</span>
+                </button>
+            </div>
+        </div>
+        <div id="search-results" class="px-4 pb-4 max-h-80 overflow-y-auto"></div>
+    </div>
+</div>
+
+<!-- ==================== SCRIPTS ==================== -->
+<script src="index.js"></script>
+
+<script>
+    // Init Google Drive setelah gapi ready
+    window.__tryInitGoogle = function () {
+        if (window.__gapiLoaded && typeof google !== 'undefined') {
+            GoogleDriveBackup.init();
+            // Restore auto-backup toggle state
+            const autoBackup = (window.familyData && window.familyData.settings)
+                ? window.familyData.settings.autoBackup
+                : true;
+            const toggle = document.getElementById('auto-backup-toggle');
+            if (toggle) toggle.checked = autoBackup;
+        }
+    };
+
+    // Mobile sidebar overlay
+    const origToggleMobile = window.toggleMobileSidebar;
+    window.toggleMobileSidebar = function () {
+        origToggleMobile && origToggleMobile();
+        const overlay = document.getElementById('sidebar-overlay');
+        const sidebar = document.getElementById('sidebar');
+        if (overlay) overlay.classList.toggle('active', sidebar.classList.contains('mobile-open'));
+    };
+    const origCloseMobile = window.closeMobileSidebar;
+    window.closeMobileSidebar = function () {
+        origCloseMobile && origCloseMobile();
+        const overlay = document.getElementById('sidebar-overlay');
+        if (overlay) overlay.classList.remove('active');
+    };
+
+    // Expose GoogleDriveBackup globally (for inline onclick)
+    window.GoogleDriveBackup = GoogleDriveBackup;
+    window.toggleAutoBackup = toggleAutoBackup;
+    window.updateLastBackupTime = updateLastBackupTime;
+    window.updateBackupStatusBadge = updateBackupStatusBadge;
+</script>
+
+</body>
+</html>
